@@ -15,9 +15,7 @@
 
 ### Requirements
 - Borderlands 2 (PC) with the **Python SDK** (willow2-mod-manager, SDK 3.x): https://github.com/bl-sdk/willow2-mod-manager
-- For the editor, one of these:
-  - the **full** download (`RenameEnemies-BL2-v1.0.0.zip`), which includes the official portable Python, or
-  - the **lite** download (`RenameEnemies-BL2-v1.0.0-lite.zip`) plus **Python 3** installed from https://www.python.org/downloads/ (default options).
+- Nothing else: the editor runs with the SDK's own Python.
 
 ### Installation
 1. Install the Python SDK if you don't have it.
@@ -26,7 +24,7 @@
 
 Uninstall: delete `RenombrarEnemigos.sdkmod` and the `RenombrarEnemigos_Editor` folder. Your names are kept in `sdk_mods/settings/RenombrarEnemigos/enemigos.json`.
 
-> Both downloads use the same editor: a plain Python script (`EditorEnemigos.py`) run by the **official portable Python from python.org** (digitally signed by the Python Software Foundation), included in the `RenombrarEnemigos_Editor/python` folder. No packed .exe.
+> The editor is a plain Python script (`EditorEnemigos.py`). It runs inside the game with the Python SDK's own Python, using the Tk files in `RenombrarEnemigos_Editor/tk` (text files only, no .exe or .dll).
 
 ### Changelog
 **1.0.0**

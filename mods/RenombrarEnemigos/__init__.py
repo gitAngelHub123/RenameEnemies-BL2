@@ -7,6 +7,8 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import unrealsdk
@@ -150,8 +152,46 @@ def _buscar_python():
     return [w] if w else None
 
 
+_hilo_editor = None
+
+
+def _abrir_interno():
+    """Abre el editor con el Python del propio SDK (sin instalar nada), en un hilo aparte."""
+    global _hilo_editor
+    if _hilo_editor is not None and _hilo_editor.is_alive():
+        log("El editor ya está abierto")
+        return True
+    tk = CARPETA_EDITOR / "tk"
+    if not (tk / "tkinter").exists():
+        return False
+    os.environ["TCL_LIBRARY"] = str(tk / "tcl8.6")
+    os.environ["TK_LIBRARY"] = str(tk / "tk8.6")
+    for ruta in (str(tk), str(CARPETA_EDITOR)):
+        if ruta not in sys.path:
+            sys.path.insert(0, ruta)
+    import tkinter  # noqa: F401  (falla aquí si el SDK no trae _tkinter)
+    import EditorEnemigos
+
+    def correr():
+        try:
+            EditorEnemigos.Editor(ARCHIVO).mainloop()
+        except Exception as e:
+            log("editor interno: " + str(e))
+
+    _hilo_editor = threading.Thread(target=correr, daemon=True)
+    _hilo_editor.start()
+    log("Editor abierto (Python del SDK)")
+    return True
+
+
 def _abrir_editor(_b=None):
     try:
+        if EDITOR.exists():
+            try:
+                if _abrir_interno():
+                    return
+            except Exception as e:
+                log("No se pudo abrir con el Python del SDK: " + str(e))
         if not EDITOR.exists():
             log("No encontré el editor en " + str(CARPETA_EDITOR))
             _aviso("Falta la carpeta RenombrarEnemigos_Editor en sdk_mods." if not _ingles else
