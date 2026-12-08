@@ -2,7 +2,10 @@
 # El mod anota los tipos de enemigo que encuentras y aplica los nombres que guardes
 # con el editor (EditorEnemigos), sin reiniciar el juego.
 # MIT License (c) 2026 Angel - ver LICENSE
+import glob
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -131,15 +134,47 @@ def _tick(obj, args, ret, fn):
 
 
 # ---------- abrir el editor ----------
+def _buscar_python():
+    """1) Python incluido en la carpeta del editor; 2) Python instalado en el PC (python.org)."""
+    if PYTHONW.exists():
+        return [str(PYTHONW)]
+    lanzador = shutil.which("pyw") or (r"C:\Windows\pyw.exe" if os.path.exists(r"C:\Windows\pyw.exe") else None)
+    if lanzador:
+        return [lanzador, "-3"]
+    for patron in (os.path.expandvars(r"%LOCALAPPDATA%\Programs\Python\Python3*\pythonw.exe"),
+                   r"C:\Program Files\Python3*\pythonw.exe", r"C:\Python3*\pythonw.exe"):
+        encontrados = sorted(glob.glob(patron))
+        if encontrados:
+            return [encontrados[-1]]
+    w = shutil.which("pythonw")
+    return [w] if w else None
+
+
 def _abrir_editor(_b=None):
     try:
-        if PYTHONW.exists() and EDITOR.exists():
-            subprocess.Popen([str(PYTHONW), str(EDITOR), str(ARCHIVO)], cwd=str(CARPETA_EDITOR))
-            log("Editor abierto")
-        else:
+        if not EDITOR.exists():
             log("No encontré el editor en " + str(CARPETA_EDITOR))
+            _aviso("Falta la carpeta RenombrarEnemigos_Editor en sdk_mods." if not _ingles else
+                   "The RenombrarEnemigos_Editor folder is missing from sdk_mods.")
+            return
+        py = _buscar_python()
+        if py is None:
+            log("No encontré Python")
+            _aviso("Instala Python 3 desde python.org para usar el editor." if not _ingles else
+                   "Install Python 3 from python.org to use the editor.")
+            return
+        subprocess.Popen(py + [str(EDITOR), str(ARCHIVO)], cwd=str(CARPETA_EDITOR))
+        log("Editor abierto con " + py[0])
     except Exception as e:
         log("abrir editor: " + str(e))
+
+
+def _aviso(texto):
+    try:
+        from ui_utils import show_hud_message
+        show_hud_message("Renombrar enemigos", texto)
+    except Exception:
+        pass
 
 
 op_editor = ButtonOption("Abrir editor", on_press=_abrir_editor,
@@ -156,7 +191,12 @@ def _al_desactivar():
             pass
 
 
+_ingles = False
+
+
 def _textos(ingles):
+    global _ingles
+    _ingles = ingles
     op_editor.display_name = "Open editor" if ingles else "Abrir editor"
     op_editor.description = ("Opens the enemy editor in a separate window. Enemies are added to the list as you meet them."
                              if ingles else
