@@ -13,7 +13,9 @@ from unrealsdk.hooks import Type
 DATOS = SETTINGS_DIR / "RenombrarEnemigos"
 ARCHIVO = DATOS / "enemigos.json"
 REGISTRO = DATOS / "registro.txt"
-EDITOR = MODS_DIR / "RenombrarEnemigos_Editor" / "EditorEnemigos.exe"
+CARPETA_EDITOR = MODS_DIR / "RenombrarEnemigos_Editor"
+PYTHONW = CARPETA_EDITOR / "python" / "pythonw.exe"
+EDITOR = CARPETA_EDITOR / "EditorEnemigos.py"
 
 _enemigos = {}      # ruta del balance -> {"tipo": nombre original, "nombre": nombre nuevo}
 _mtime = 0.0
@@ -131,11 +133,11 @@ def _tick(obj, args, ret, fn):
 # ---------- abrir el editor ----------
 def _abrir_editor(_b=None):
     try:
-        if EDITOR.exists():
-            subprocess.Popen([str(EDITOR), str(ARCHIVO)], cwd=str(EDITOR.parent))
-            log("Editor abierto: " + str(EDITOR))
+        if PYTHONW.exists() and EDITOR.exists():
+            subprocess.Popen([str(PYTHONW), str(EDITOR), str(ARCHIVO)], cwd=str(CARPETA_EDITOR))
+            log("Editor abierto")
         else:
-            log("No encontré el editor en " + str(EDITOR))
+            log("No encontré el editor en " + str(CARPETA_EDITOR))
     except Exception as e:
         log("abrir editor: " + str(e))
 

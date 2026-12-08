@@ -23,7 +23,7 @@
 
 Uninstall: delete `RenombrarEnemigos.sdkmod` and the `RenombrarEnemigos_Editor` folder. Your names are kept in `sdk_mods/settings/RenombrarEnemigos/enemigos.json`.
 
-> `EditorEnemigos.exe` is a small Python/Tk program packed with PyInstaller. Some antivirus programs flag PyInstaller files by mistake; the full source code is in this repository (`editor/EditorEnemigos.py`).
+> The editor is a plain Python script (`EditorEnemigos.py`) run by the **official portable Python from python.org** (digitally signed by the Python Software Foundation), included in the `RenombrarEnemigos_Editor/python` folder. No packed .exe.
 
 ### Changelog
 **1.0.0**
