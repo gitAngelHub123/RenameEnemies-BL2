@@ -1,0 +1,183 @@
+# Renombrar enemigos (Rename Enemies) - Borderlands 2
+# El mod anota los tipos de enemigo que encuentras y aplica los nombres que guardes
+# con el editor (EditorEnemigos), sin reiniciar el juego.
+# MIT License (c) 2026 Angel - ver LICENSE
+import json
+import subprocess
+from pathlib import Path
+
+import unrealsdk
+from mods_base import build_mod, hook, get_pc, ButtonOption, SpinnerOption, SETTINGS_DIR, MODS_DIR
+from unrealsdk.hooks import Type
+
+DATOS = SETTINGS_DIR / "RenombrarEnemigos"
+ARCHIVO = DATOS / "enemigos.json"
+REGISTRO = DATOS / "registro.txt"
+EDITOR = MODS_DIR / "RenombrarEnemigos_Editor" / "EditorEnemigos.exe"
+
+_enemigos = {}      # ruta del balance -> {"tipo": nombre original, "nombre": nombre nuevo}
+_mtime = 0.0
+_proximo = 0.0
+
+
+def log(t):
+    try:
+        DATOS.mkdir(parents=True, exist_ok=True)
+        with open(REGISTRO, "a", encoding="utf-8") as f:
+            f.write(str(t) + "\n")
+    except Exception:
+        pass
+
+
+def _ruta(o):
+    try:
+        return o._path_name()
+    except Exception:
+        return str(o)
+
+
+def _leer():
+    """Carga el archivo si el editor lo cambió."""
+    global _enemigos, _mtime
+    try:
+        m = ARCHIVO.stat().st_mtime
+    except Exception:
+        return False
+    if m == _mtime:
+        return False
+    try:
+        _enemigos = json.loads(ARCHIVO.read_text(encoding="utf-8"))
+        _mtime = m
+        log("Archivo leído: " + str(len(_enemigos)) + " enemigos")
+        return True
+    except Exception as e:
+        log("leer: " + str(e))
+        return False
+
+
+def _guardar():
+    global _mtime
+    try:
+        DATOS.mkdir(parents=True, exist_ok=True)
+        ARCHIVO.write_text(json.dumps(_enemigos, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+        _mtime = ARCHIVO.stat().st_mtime
+    except Exception as e:
+        log("guardar: " + str(e))
+
+
+def _aplicar_balance(bal, datos):
+    """Pone el nombre nuevo (o el original si está vacío) en todos los modos del enemigo."""
+    nuevo = (datos.get("nombre") or "").strip() or datos.get("tipo", "")
+    for pt in bal.PlayThroughs:
+        if pt.DisplayName != nuevo:
+            pt.DisplayName = nuevo
+
+
+def _aplicar_todo():
+    for ruta, datos in _enemigos.items():
+        try:
+            bal = unrealsdk.find_object("AIPawnBalanceDefinition", ruta)
+            _aplicar_balance(bal, datos)
+        except Exception:
+            pass   # ese enemigo no está cargado en este mapa
+
+
+def _anotar_nuevos(pc):
+    """Agrega al archivo los tipos de enemigo del mapa que todavía no estén."""
+    nuevos = 0
+    q = pc.WorldInfo.PawnList
+    n = 0
+    while q is not None and n < 500:
+        n += 1
+        try:
+            if q.Class.Name != "WillowPlayerPawn" and q.Controller != pc:
+                bal = q.BalanceDefinitionState.BalanceDefinition
+                if bal is not None:
+                    ruta = _ruta(bal)
+                    if ruta not in _enemigos and bal.PlayThroughs:
+                        _enemigos[ruta] = {"tipo": bal.PlayThroughs[0].DisplayName, "nombre": ""}
+                        nuevos += 1
+        except Exception:
+            pass
+        q = q.NextPawn
+    if nuevos:
+        _guardar()
+        log("Enemigos nuevos anotados: " + str(nuevos))
+
+
+@hook("WillowGame.WillowPlayerController:PlayerTick", Type.POST)
+def _tick(obj, args, ret, fn):
+    global _proximo
+    pc = get_pc()
+    if pc is None or obj != pc:
+        return
+    try:
+        t = pc.WorldInfo.TimeSeconds
+    except Exception:
+        return
+    if _proximo - t > 5:
+        _proximo = 0.0
+    if t < _proximo:
+        return
+    _proximo = t + 2.0
+    try:
+        _leer()
+        _anotar_nuevos(pc)
+        _aplicar_todo()
+    except Exception as e:
+        log("tick: " + str(e))
+
+
+# ---------- abrir el editor ----------
+def _abrir_editor(_b=None):
+    try:
+        if EDITOR.exists():
+            subprocess.Popen([str(EDITOR), str(ARCHIVO)], cwd=str(EDITOR.parent))
+            log("Editor abierto: " + str(EDITOR))
+        else:
+            log("No encontré el editor en " + str(EDITOR))
+    except Exception as e:
+        log("abrir editor: " + str(e))
+
+
+op_editor = ButtonOption("Abrir editor", on_press=_abrir_editor,
+                         description="Abre el editor de enemigos en una ventana aparte.")
+
+
+def _al_desactivar():
+    """Devuelve los nombres originales."""
+    for ruta, datos in _enemigos.items():
+        try:
+            bal = unrealsdk.find_object("AIPawnBalanceDefinition", ruta)
+            _aplicar_balance(bal, {"tipo": datos.get("tipo", ""), "nombre": ""})
+        except Exception:
+            pass
+
+
+def _textos(ingles):
+    op_editor.display_name = "Open editor" if ingles else "Abrir editor"
+    op_editor.description = ("Opens the enemy editor in a separate window. Enemies are added to the list as you meet them."
+                             if ingles else
+                             "Abre el editor de enemigos en una ventana aparte. Los enemigos se agregan a la lista a medida que los encuentras.")
+    op_editor.description_title = op_editor.display_name
+
+
+def _aplicar_idioma(_op, valor):
+    _textos(valor == "English")
+
+
+op_idioma = SpinnerOption("Idioma / Language", "Español", ["Español", "English"], wrap_enabled=True,
+                          description="Idioma del menú del mod / Mod menu language. "
+                                      "Cierra y vuelve a abrir el menú / Close and reopen the menu.",
+                          on_change_anytime=_aplicar_idioma)
+
+if not _leer() and not ARCHIVO.exists():
+    _guardar()   # lista vacía para que el editor la encuentre desde el principio
+try:
+    if REGISTRO.exists() and REGISTRO.stat().st_size > 500_000:
+        REGISTRO.write_text("", encoding="utf-8")
+except Exception:
+    pass
+log("=== Renombrar enemigos 1.0.0 cargado")
+build_mod(options=[op_idioma, op_editor], on_disable=_al_desactivar)
+_aplicar_idioma(op_idioma, op_idioma.value)

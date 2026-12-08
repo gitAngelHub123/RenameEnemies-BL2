@@ -1,0 +1,6 @@
+release/
+__pycache__/
+registro*.txt
+editor/dist/
+editor/build/
+*.spec
